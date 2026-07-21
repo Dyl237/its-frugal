@@ -1,0 +1,57 @@
+# --- Python ---
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+dist/
+*.egg-info/
+.eggs/
+
+# --- Environnements virtuels ---
+venv/
+env/
+.venv/
+ENV/
+
+# --- Jupyter Notebook ---
+.ipynb_checkpoints
+
+# --- Modèles / artefacts ML ---
+*.h5
+*.hdf5
+*.tflite
+*.pth
+*.pt
+*.onnx
+*.pkl
+*.joblib
+checkpoints/
+saved_models/
+
+# --- Données (à adapter selon ton besoin) ---
+data/raw/
+data/processed/
+*.csv
+*.zip
+*.tar.gz
+
+# --- Fichiers sensibles ---
+.env
+*.key
+*.pem
+config_secret.*
+
+# --- Éditeurs / IDE ---
+.vscode/
+.idea/
+*.swp
+
+# --- Système ---
+.DS_Store
+Thumbs.db
+
+# --- Logs ---
+*.log
+logs/
