@@ -1,0 +1,75 @@
+# ITS Frugal (Système Tutoriel Intelligent) — mode PRODUCTION (déploiement serveur)
+#
+#   docker compose -f docker-compose.prod.yml up -d --build
+#
+# Architecture sécurisée : UN SEUL port public (80).
+#   navigateur ──► frontend (nginx) ──► /api ──► api (FastAPI) ──► ollama
+#
+#   • ollama : jamais exposé publiquement (sinon n'importe qui consomme le serveur)
+#   • api    : jamais exposée directement — accessible uniquement via le proxy /api
+#   • frontend construit avec VITE_API_URL=/api (chemin relatif → aucun CORS,
+#     fonctionne quel que soit le domaine ou l'IP du serveur)
+
+services:
+  ollama:
+    image: ollama/ollama:latest
+    container_name: eduia-ollama
+    volumes:
+      - ollama_models:/root/.ollama
+    restart: unless-stopped
+
+  ollama-init:
+    image: ollama/ollama:latest
+    container_name: eduia-ollama-init
+    depends_on:
+      - ollama
+    environment:
+      - OLLAMA_HOST=http://ollama:11434
+    entrypoint: >
+      /bin/sh -c "
+        ollama pull nomic-embed-text &&
+        ollama pull llama3.2:3b &&
+        echo 'Modèles prêts.'"
+    restart: "no"
+
+  db:
+    image: postgres:16-alpine
+    container_name: eduia-db
+    environment:
+      - POSTGRES_USER=eduia
+      - POSTGRES_PASSWORD=eduia
+      - POSTGRES_DB=eduia
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    restart: unless-stopped
+
+  api:
+    build: ./backend
+    container_name: eduia-api
+    depends_on:
+      - ollama
+      - db
+    environment:
+      - DATABASE_URL=postgresql://eduia:eduia@db:5432/eduia
+      - OLLAMA_URL=http://ollama:11434
+      - GEN_MODEL=llama3.2:3b
+      - EMBED_MODEL=nomic-embed-text
+    expose:
+      - "8000"          # réseau interne Docker uniquement
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_URL: /api
+    container_name: eduia-frontend
+    depends_on:
+      - api
+    ports:
+      - "80:80"
+    restart: unless-stopped
+
+volumes:
+  ollama_models:
+  db_data:

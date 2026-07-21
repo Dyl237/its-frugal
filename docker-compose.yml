@@ -1,0 +1,82 @@
+# ITS Frugal (Système Tutoriel Intelligent) — mode LOCAL / DÉVELOPPEMENT
+#
+#   docker compose up -d --build
+#
+#   • frontend  →  http://localhost:8080
+#   • api       →  http://localhost:8000  (exposée pour le mode dev `npm run dev`)
+#   • ollama    →  interne uniquement (non exposé : évite les conflits de port
+#                  avec un Ollama déjà installé, et toute exposition inutile)
+#
+# ➜ Pour un DÉPLOIEMENT sur serveur, utiliser :  docker compose -f docker-compose.prod.yml up -d --build
+
+services:
+  ollama:
+    image: ollama/ollama:latest
+    container_name: eduia-ollama
+    volumes:
+      - ollama_models:/root/.ollama
+    restart: unless-stopped
+
+  # Service ponctuel : télécharge les modèles puis s'arrête (premier lancement).
+  ollama-init:
+    image: ollama/ollama:latest
+    container_name: eduia-ollama-init
+    depends_on:
+      - ollama
+    environment:
+      - OLLAMA_HOST=http://ollama:11434
+    entrypoint: >
+      /bin/sh -c "
+        echo 'Téléchargement des modèles (premier lancement uniquement)…' &&
+        ollama pull nomic-embed-text &&
+        ollama pull llama3.2:3b &&
+        echo 'Modèles prêts.'"
+    restart: "no"
+
+  # Base de données PARTAGÉE (PostgreSQL) : comptes, salles, devoirs, présences.
+  # Tous les appareils (PC, téléphones) voient la MÊME base.
+  db:
+    image: postgres:16-alpine
+    container_name: eduia-db
+    environment:
+      - POSTGRES_USER=eduia
+      - POSTGRES_PASSWORD=eduia
+      - POSTGRES_DB=eduia
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    restart: unless-stopped
+
+  api:
+    build: ./backend
+    container_name: eduia-api
+    depends_on:
+      - ollama
+      - db
+    environment:
+      # Format psycopg v3 : « postgresql:// » (PAS « postgresql+psycopg2:// »)
+      - DATABASE_URL=postgresql://eduia:eduia@db:5432/eduia
+      - OLLAMA_URL=http://ollama:11434
+      - GEN_MODEL=llama3.2:3b
+      - EMBED_MODEL=nomic-embed-text
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        # Chemin RELATIF : le nginx du conteneur proxifie /api/ vers l'API interne
+        # (frontend/nginx.conf). UN SEUL port public (8080) — fonctionne depuis
+        # n'importe quel appareil du réseau sans règle pare-feu supplémentaire.
+        VITE_API_URL: /api
+    container_name: eduia-frontend
+    depends_on:
+      - api
+    ports:
+      - "8080:80"
+    restart: unless-stopped
+
+volumes:
+  ollama_models:
+  db_data:
